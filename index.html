@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SkinAI - AI皮肤分析</title>
+  <!-- 引入Vant UI样式 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4/lib/index.css">
+  <!-- 引入Vue3 -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <!-- 引入Axios -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <!-- 引入marked.js用于Markdown解析 -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <!-- 引入Vant UI组件 -->
+  <script src="https://cdn.jsdelivr.net/npm/vant@4/lib/vant.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+      color: #333;
+    }
+    
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    }
+    
+    .header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    
+    .header h1 {
+      font-size: 24px;
+      font-weight: 600;
+      color: #2d3748;
+      margin-bottom: 8px;
+    }
+    
+    .header p {
+      font-size: 14px;
+      color: #718096;
+    }
+    
+    .api-key-section {
+      margin-bottom: 20px;
+    }
+    
+    .preview-section {
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    
+    .preview-container {
+      width: 100%;
+      height: 300px;
+      border: 2px dashed #e2e8f0;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 15px;
+      overflow: hidden;
+      background: #f7fafc;
+      position: relative;
+    }
+    
+    .preview-container img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: cover;
+    }
+    
+    .preview-placeholder {
+      text-align: center;
+      color: #a0aec0;
+    }
+    
+    .preview-placeholder i {
+      font-size: 48px;
+      margin-bottom: 10px;
+      display: block;
+    }
+    
+    .btn-section {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    
+    .btn-section .van-button {
+      flex: 1;
+    }
+    
+    .loading-section {
+      text-align: center;
+      padding: 20px;
+      display: none;
+    }
+    
+    .loading-section.show {
+      display: block;
+    }
+    
+    .result-section {
+      background: #f7fafc;
+      border-radius: 12px;
+      padding: 15px;
+      margin-top: 20px;
+      display: none;
+    }
+    
+    .result-section.show {
+      display: block;
+    }
+    
+    .result-section h2 {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: #2d3748;
+    }
+    
+    .result-content {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #4a5568;
+      text-align: left;
+    }
+    
+    .result-content h3 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 15px 0 8px 0;
+      color: #2d3748;
+    }
+    
+    .result-content ul {
+      margin-left: 20px;
+      margin-bottom: 10px;
+    }
+    
+    .result-content li {
+      margin-bottom: 5px;
+    }
+    
+    /* 隐藏文件输入 */
+    #fileInput {
+      display: none;
+    }
+    
+    /* 适配小屏幕 */
+    @media (max-width: 375px) {
+      .container {
+        padding: 15px;
+      }
+      
+      .preview-container {
+        height: 250px;
+      }
+      
+      .header h1 {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="app">
+    <!-- 头部 -->
+    <div class="header">
+      <h1>SkinAI</h1>
+      <p>AI智能皮肤分析助手</p>
+    </div>
+    
+    <!-- API Key输入 -->
+    <div class="api-key-section">
+      <van-field
+        v-model="apiKey"
+        label="AI API Key"
+        placeholder="请输入您的API Key"
+        type="password"
+        clearable
+        :rules="[{ required: true, message: '请输入API Key' }]"
+      />
+    </div>
+    
+    <!-- 图片预览区域 -->
+    <div class="preview-section">
+      <div class="preview-container">
+        <template v-if="previewUrl">
+          <img :src="previewUrl" alt="皮肤照片预览">
+        </template>
+        <template v-else>
+          <div class="preview-placeholder">
+            <i class="van-icon van-icon-camera-o"></i>
+            <p>点击下方按钮拍摄或上传照片</p>
+          </div>
+        </template>
+      </div>
+    </div>
+    
+    <!-- 按钮区域 -->
+    <div class="btn-section">
+      <van-button type="primary" @click="takePhoto">
+        <i class="van-icon van-icon-camera-o"></i> 拍照
+      </van-button>
+      <van-button type="default" @click="uploadPhoto">
+        <i class="van-icon van-icon-upload-o"></i> 上传
+      </van-button>
+    </div>
+    
+    <van-button 
+      type="success" 
+      block 
+      @click="startAnalysis"
+      :disabled="!previewUrl || !apiKey || isAnalyzing"
+    >
+      开始分析
+    </van-button>
+    
+    <!-- 加载状态 -->
+    <div class="loading-section" :class="{ show: isAnalyzing }">
+      <van-loading type="spinner" size="40px" color="#1989fa" vertical>
+        正在分析中...
+      </van-loading>
+    </div>
+    
+    <!-- 结果展示区域 -->
+    <div class="result-section" :class="{ show: showResult }">
+      <h2>分析结果</h2>
+      <div class="result-content" v-html="formattedResult"></div>
+    </div>
+    
+    <!-- 文件输入 -->
+    <input type="file" id="fileInput" accept="image/*" capture="user" @change="handleFileChange">
+  </div>
+  
+  <script>
+    // API配置对象，可根据需要切换
+    const config = {
+      // OpenAI配置（默认）
+      // baseURL: 'https://api.openai.com/v1/chat/completions',
+      // modelName: 'gpt-4o',
+      
+      // 阿里云通义千问配置（如需使用，注释掉上面的OpenAI配置，取消注释下面的配置）
+      baseURL: 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
+      modelName: 'qwen-vl-plus',
+    };
+    
+    const { createApp } = Vue;
+    const { showToast, showNotify } = van;
+    
+    createApp({
+      data() {
+        return {
+          apiKey: '', // OpenAI API Key
+          previewUrl: '', // 图片预览URL
+          file: null, // 选中的文件
+          isAnalyzing: false, // 是否正在分析
+          showResult: false, // 是否显示结果
+          result: '', // 原始结果
+          formattedResult: '' // 格式化后的结果
+        };
+      },
+      methods: {
+        // 拍照
+        takePhoto() {
+          document.getElementById('fileInput').click();
+        },
+        
+        // 上传照片
+        uploadPhoto() {
+          const fileInput = document.getElementById('fileInput');
+          fileInput.removeAttribute('capture');
+          fileInput.click();
+          // 恢复capture属性，以便下次默认使用相机
+          setTimeout(() => {
+            fileInput.setAttribute('capture', 'user');
+          }, 100);
+        },
+        
+        // 处理文件选择
+        handleFileChange(e) {
+          const file = e.target.files[0];
+          if (file) {
+            // 检查文件类型
+            if (!file.type.startsWith('image/')) {
+              showToast('请选择图片文件');
+              return;
+            }
+            
+            // 检查文件大小（限制10MB）
+            if (file.size > 10 * 1024 * 1024) {
+              showToast('图片大小不能超过10MB');
+              return;
+            }
+            
+            this.file = file;
+            // 生成预览URL
+            this.previewUrl = URL.createObjectURL(file);
+            // 隐藏结果
+            this.showResult = false;
+          }
+        },
+        
+        // 开始分析
+        async startAnalysis() {
+          if (!this.file) {
+            showToast('请先拍摄或上传照片');
+            return;
+          }
+          
+          if (!this.apiKey) {
+            showToast('请先输入API Key');
+            return;
+          }
+          
+          try {
+            this.isAnalyzing = true;
+            this.showResult = false;
+            
+            // 将图片转换为base64
+            const base64Image = await this.convertToBase64(this.file);
+            
+            // 调用OpenAI API
+            const result = await this.callOpenAIAPI(base64Image);
+            
+            this.result = result;
+            this.formattedResult = this.formatResult(result);
+            this.showResult = true;
+            
+          } catch (error) {
+            console.error('分析失败:', error);
+            showNotify({
+              type: 'danger',
+              message: error.response?.data?.error?.message || '分析失败，请稍后重试'
+            });
+          } finally {
+            this.isAnalyzing = false;
+          }
+        },
+        
+        // 将图片转换为base64并压缩
+        convertToBase64(file) {
+          return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+              // 图片压缩：长边最大1024px，质量0.7
+              const maxSize = 1024;
+              let width = img.width;
+              let height = img.height;
+              
+              // 等比例缩小
+              if (width > height && width > maxSize) {
+                height = (height * maxSize) / width;
+                width = maxSize;
+              } else if (height > maxSize) {
+                width = (width * maxSize) / height;
+                height = maxSize;
+              }
+              
+              // 创建Canvas
+              const canvas = document.createElement('canvas');
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, width, height);
+              
+              // 压缩并转换为base64
+              const base64 = canvas.toDataURL('image/jpeg', 0.7);
+              resolve(base64.split(',')[1]); // 移除base64前缀
+            };
+            img.onerror = reject;
+            img.src = URL.createObjectURL(file);
+          });
+        },
+        
+        // 调用AI API进行分析
+        async callOpenAIAPI(base64Image) {
+          const prompt = 'Act as a professional dermatologist. Analyze this face photo for: 1. Skin type (oily/dry/mixed), 2. Presence of wrinkles/fine lines, 3. Eye bag severity, 4. Dark spots or acne. Provide 3 practical skincare tips. Output in Chinese.';
+          
+          // 根据配置构建请求数据
+          let requestData, headers;
+          
+          if (config.baseURL.includes('openai.com')) {
+            // OpenAI API格式
+            requestData = {
+              model: config.modelName,
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    {
+                      type: 'text',
+                      text: prompt
+                    },
+                    {
+                      type: 'image_url',
+                      image_url: {
+                        url: `data:image/jpeg;base64,${base64Image}`
+                      }
+                    }
+                  ]
+                }
+              ],
+              max_tokens: 500
+            };
+            
+            headers = {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${this.apiKey}`
+            };
+          } else if (config.baseURL.includes('aliyuncs.com')) {
+            // 阿里云通义千问API格式
+            requestData = {
+              model: config.modelName,
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    {
+                      type: 'text',
+                      text: prompt
+                    },
+                    {
+                      type: 'image',
+                      image: {
+                        url: `data:image/jpeg;base64,${base64Image}`
+                      }
+                    }
+                  ]
+                }
+              ],
+              max_tokens: 500
+            };
+            
+            headers = {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${this.apiKey}`
+            };
+          } else {
+            throw new Error('不支持的API配置');
+          }
+          
+          const response = await axios.post(config.baseURL, requestData, {
+            headers: headers
+          });
+          
+          // 根据不同API返回格式处理结果
+          if (config.baseURL.includes('openai.com')) {
+            return response.data.choices[0].message.content;
+          } else if (config.baseURL.includes('aliyuncs.com')) {
+            return response.data.output.text;
+          }
+        },
+        
+        // 格式化结果为HTML
+        formatResult(text) {
+          // 使用marked.js解析Markdown
+          return marked.parse(text);
+        }
+      }
+    }).use(van).mount('#app');
+  </script>
+</body>
+</html>
